@@ -1,0 +1,171 @@
+
+function main(workbook: ExcelScript.Workbook) {
+  const config = workbook.getWorksheet("SourceConfig");
+  const metadata = workbook.getWorksheet("MetadataReport");
+  const mapping = workbook.getWorksheet("FieldMapping");
+
+  if (!config || !metadata || !mapping) {
+    throw new Error("Required worksheet is missing.");
+  }
+
+  const targets: { sheet: string; header: string }[] = [
+    { sheet: "Application", header: "APM ID" },
+    { sheet: "Application", header: "APM Name" },
+    { sheet: "Application", header: "IT App Owner" },
+    { sheet: "Application", header: "Business Owner" },
+    { sheet: "Application", header: "Business Unit" },
+    { sheet: "Application", header: "Proposed Migration Approach" },
+    { sheet: "Application", header: "Compliance Type for Application" },
+    { sheet: "Application", header: "Confidentiality" },
+    { sheet: "Server Details", header: "APM ID" },
+    { sheet: "Server Details", header: "APM Name" },
+    { sheet: "Server Details", header: "Server Name" },
+    { sheet: "Server Details", header: "Environment" },
+    { sheet: "Server Details", header: "OS Type" },
+    { sheet: "Server Details", header: "Operating System" },
+    { sheet: "Server Details", header: "OS Version" },
+    { sheet: "Server Details", header: "Database Type" },
+    { sheet: "Server Details", header: "Database Version" },
+    { sheet: "Server Details", header: "Tokenized Database Version" }
+  ];
+
+  const normalize = (value: string): string =>
+    value.trim().toLowerCase().replace(/\s+/g, " ");
+
+  const configData = config.getUsedRange().getValues();
+  const metadataData = metadata.getUsedRange().getValues();
+
+  const configHeaders = configData[0].map(v => String(v).trim());
+
+  const sourceIndex = configHeaders.indexOf("SourceID");
+  const sheetIndex = configHeaders.indexOf("WorksheetName");
+  const rowIndex = configHeaders.indexOf("HeaderRowNumber");
+  const enabledIndex = configHeaders.indexOf("Enabled");
+
+  if ([sourceIndex, sheetIndex, rowIndex, enabledIndex].includes(-1)) {
+    throw new Error("SourceConfig headers do not match expected names.");
+  }
+
+  const metadataHeaders = metadataData[0].map(v => String(v).trim());
+
+  const mSource = metadataHeaders.indexOf("SourceID");
+  const mSheet = metadataHeaders.indexOf("WorksheetName");
+  const mCandidateRow = metadataHeaders.indexOf("CandidateHeaderRow");
+  const mHeader = metadataHeaders.indexOf("HeaderName");
+
+  if ([mSource, mSheet, mCandidateRow, mHeader].includes(-1)) {
+    throw new Error("MetadataReport headers do not match expected names.");
+  }
+
+  const sources: {
+    id: string;
+    sheet: string;
+    headerRow: number;
+  }[] = [];
+
+  for (let i = 1; i < configData.length; i++) {
+    const row = configData[i];
+    const enabled = String(row[enabledIndex]).toLowerCase();
+
+    if (enabled !== "true") continue;
+
+    sources.push({
+      id: String(row[sourceIndex]).trim(),
+      sheet: String(row[sheetIndex]).trim(),
+      headerRow: Number(row[rowIndex])
+    });
+  }
+
+  const output: (string | number | boolean)[][] = [];
+
+  for (const target of targets) {
+    const matches: {
+      id: string;
+      header: string;
+    }[] = [];
+
+    for (const source of sources) {
+      for (let i = 1; i < metadataData.length; i++) {
+        const row = metadataData[i];
+
+        const sameSource =
+          String(row[mSource]).trim() === source.id;
+
+        const sameSheet =
+          String(row[mSheet]).trim() === source.sheet;
+
+        const sameRow =
+          Number(row[mCandidateRow]) === source.headerRow;
+
+        const sameHeader =
+          normalize(String(row[mHeader])) ===
+          normalize(target.header);
+
+        if (sameSource && sameSheet && sameRow && sameHeader) {
+          matches.push({
+            id: source.id,
+            header: String(row[mHeader]).trim()
+          });
+        }
+      }
+    }
+
+    if (matches.length === 0) {
+      output.push([
+        target.sheet,
+        target.header,
+        "",
+        "",
+        "",
+        "",
+        "NO EXACT MATCH - Review source headers"
+      ]);
+    } else {
+      for (const match of matches) {
+        output.push([
+          target.sheet,
+          target.header,
+          match.id,
+          match.header,
+          "",
+          "",
+          matches.length > 1
+            ? "Multiple matches - Review source selection"
+            : "Exact header match - Verify"
+        ]);
+      }
+    }
+  }
+
+  // Update only FieldMapping data rows.
+  const tables = mapping.getTables();
+
+  if (tables.length > 0) {
+    const table = tables[0];
+    const existingRows = table.getRowCount();
+
+    if (existingRows > 0) {
+      table.deleteRowsAt(0, existingRows);
+    }
+
+    if (output.length > 0) {
+      table.addRows(-1, output);
+    }
+  } else {
+    const used = mapping.getUsedRange();
+
+    if (used && used.getRowCount() > 1) {
+      mapping.getRangeByIndexes(
+        1, 0, used.getRowCount() - 1, 7
+      ).clear(ExcelScript.ClearApplyTo.contents);
+    }
+
+    mapping.getRangeByIndexes(
+      1, 0, output.length, 7
+    ).setValues(output);
+  }
+
+  console.log(
+    `FieldMapping generated. Target fields: ${targets.length}. Mapping rows: ${output.length}.`
+  );
+}
