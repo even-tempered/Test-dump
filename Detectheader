@@ -1,0 +1,89 @@
+
+function main(workbook: ExcelScript.Workbook) {
+  let report = "HEADER DETECTION REPORT\n";
+  const maxRowsToScan = 30;
+
+  for (const sheet of workbook.getWorksheets()) {
+    const usedRange = sheet.getUsedRange();
+
+    if (!usedRange) {
+      report += `\nSheet: ${sheet.getName()} - Empty\n`;
+      continue;
+    }
+
+    const values = usedRange.getValues();
+    const startRow = usedRange.getRowIndex();
+
+    const candidates: {
+      rowNumber: number;
+      score: number;
+      appColumns: number[];
+    }[] = [];
+
+    const rowsToScan = Math.min(values.length, maxRowsToScan);
+
+    for (let r = 0; r < rowsToScan; r++) {
+      const row = values[r];
+
+      const nonEmpty = row.filter(
+        value => String(value).trim() !== ""
+      );
+
+      if (nonEmpty.length < 2) continue;
+
+      const normalized = nonEmpty.map(
+        value => String(value).trim().toLowerCase()
+      );
+
+      const uniqueCount = new Set(normalized).size;
+
+      const textCount = nonEmpty.filter(
+        value => typeof value === "string"
+      ).length;
+
+      const appColumns: number[] = [];
+
+      for (let c = 0; c < row.length; c++) {
+        const header = String(row[c]).trim();
+
+        if (
+          /application|app[\s_-]*(id|name|code)|system[\s_-]*(id|name)|portfolio[\s_-]*id/i.test(header)
+        ) {
+          appColumns.push(c + 1 + usedRange.getColumnIndex());
+        }
+      }
+
+      const score =
+        nonEmpty.length * 2 +
+        uniqueCount * 2 +
+        textCount +
+        appColumns.length * 10;
+
+      candidates.push({
+        rowNumber: startRow + r + 1,
+        score: score,
+        appColumns: appColumns
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+
+    report += `\nSheet: ${sheet.getName()}\n`;
+
+    const topCandidates = candidates.slice(0, 3);
+
+    if (topCandidates.length === 0) {
+      report += "No header candidates detected.\n";
+    }
+
+    for (const candidate of topCandidates) {
+      report +=
+        `Candidate row: ${candidate.rowNumber} | ` +
+        `Score: ${candidate.score} | ` +
+        `Possible application-key column numbers: ` +
+        `${candidate.appColumns.join(", ") || "None detected"}\n`;
+    }
+  }
+
+  console.log(report);
+}
