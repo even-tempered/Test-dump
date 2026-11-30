@@ -1,0 +1,26 @@
+
+function main(workbook: ExcelScript.Workbook) {
+  let report = "";
+
+  for (const sheet of workbook.getWorksheets()) {
+    const range = sheet.getUsedRange();
+
+    if (!range) {
+      report += `Sheet: ${sheet.getName()} (Empty)\n`;
+      continue;
+    }
+
+    const values = range.getValues();
+    const headers = values[0];
+
+    report += `\nSheet: ${sheet.getName()}\n`;
+    report += `Rows: ${range.getRowCount()}\n`;
+    report += `Columns: ${range.getColumnCount()}\n`;
+    report += `Headers: ${headers.join(" | ")}\n`;
+
+    const tables = sheet.getTables();
+    report += `Tables: ${tables.map(t => t.getName()).join(", ") || "None"}\n`;
+  }
+
+  console.log(report);
+}
