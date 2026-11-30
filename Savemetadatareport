@@ -1,0 +1,113 @@
+
+interface HeaderCandidate {
+  headerRowNumber: number;
+  score: number;
+  headers: string[];
+  possibleApplicationKeys: string[];
+}
+
+interface WorksheetMetadata {
+  worksheetName: string;
+  usedRange: string;
+  rowCount: number;
+  columnCount: number;
+  candidateHeaders: HeaderCandidate[];
+}
+
+function main(
+  workbook: ExcelScript.Workbook,
+  master1Json: string,
+  master2Json: string
+) {
+  const master1 = JSON.parse(master1Json) as WorksheetMetadata[];
+  const master2 = JSON.parse(master2Json) as WorksheetMetadata[];
+
+  let sheet = workbook.getWorksheet("MetadataReport");
+
+  if (!sheet) {
+    sheet = workbook.addWorksheet("MetadataReport");
+  }
+
+  // Only clear the dedicated report sheet.
+  const existing = sheet.getUsedRange();
+  if (existing) {
+    existing.clear(ExcelScript.ClearApplyTo.all);
+  }
+
+  const output: (string | number)[][] = [[
+    "SourceID",
+    "WorksheetName",
+    "UsedRange",
+    "RowCount",
+    "ColumnCount",
+    "CandidateHeaderRow",
+    "CandidateScore",
+    "ColumnNumber",
+    "HeaderName",
+    "PossibleApplicationKey"
+  ]];
+
+  function addMetadata(
+    sourceID: string,
+    metadata: WorksheetMetadata[]
+  ) {
+    for (const item of metadata) {
+      if (item.candidateHeaders.length === 0) {
+        output.push([
+          sourceID,
+          item.worksheetName,
+          item.usedRange,
+          item.rowCount,
+          item.columnCount,
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]);
+        continue;
+      }
+
+      for (const candidate of item.candidateHeaders) {
+        candidate.headers.forEach((header, index) => {
+          const columnNumber = index + 1;
+
+          const possibleKey =
+            candidate.possibleApplicationKeys.some(
+              key => key.startsWith(`${columnNumber}:`)
+            );
+
+          output.push([
+            sourceID,
+            item.worksheetName,
+            item.usedRange,
+            item.rowCount,
+            item.columnCount,
+            candidate.headerRowNumber,
+            candidate.score,
+            columnNumber,
+            header,
+            possibleKey ? "Possible key" : ""
+          ]);
+        });
+      }
+    }
+  }
+
+  addMetadata("S1", master1);
+  addMetadata("S2", master2);
+
+  const target = sheet.getRangeByIndexes(
+    0, 0, output.length, output[0].length
+  );
+
+  target.setValues(output);
+
+  const table = sheet.addTable(target, true);
+  table.setName("MetadataReportTable");
+
+  sheet.getFreezePanes().freezeRows(1);
+  sheet.getUsedRange()?.getFormat().autofitColumns();
+
+  return `Metadata report created. ${output.length - 1} metadata rows recorded.`;
+}
