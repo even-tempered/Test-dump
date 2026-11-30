@@ -1,0 +1,85 @@
+
+function main(workbook: ExcelScript.Workbook) {
+
+  function setupSheet(
+    name: string,
+    headers: string[],
+    tableName: string
+  ) {
+    let sheet = workbook.getWorksheet(name);
+
+    if (!sheet) {
+      sheet = workbook.addWorksheet(name);
+    }
+
+    // Never overwrite existing configuration.
+    if (!sheet.getUsedRange()) {
+      const range = sheet.getRangeByIndexes(
+        0, 0, 1, headers.length
+      );
+
+      range.setValues([headers]);
+
+      const table = sheet.addTable(range, true);
+      table.setName(tableName);
+
+      sheet.getFreezePanes().freezeRows(1);
+      sheet.getUsedRange()?.getFormat().autofitColumns();
+    }
+  }
+
+  setupSheet(
+    "SourceConfig",
+    [
+      "SourceID",
+      "FileName",
+      "WorksheetName",
+      "HeaderRowNumber",
+      "ApplicationKeyHeader",
+      "Enabled"
+    ],
+    "SourceConfigTable"
+  );
+
+  setupSheet(
+    "FieldMapping",
+    [
+      "OutputWorksheetName",
+      "OutputColumnHeader",
+      "SourceID",
+      "SourceColumnHeader",
+      "Required",
+      "TransformRule",
+      "Notes"
+    ],
+    "FieldMappingTable"
+  );
+
+  setupSheet(
+    "NamingRules",
+    [
+      "RuleName",
+      "FileNamePattern",
+      "Example",
+      "Enabled"
+    ],
+    "NamingRulesTable"
+  );
+
+  setupSheet(
+    "RunLog",
+    [
+      "RunID",
+      "RequestedApplications",
+      "OutputFileName",
+      "Status",
+      "Message",
+      "RunTimestamp"
+    ],
+    "RunLogTable"
+  );
+
+  console.log(
+    "Configuration workbook initialized. Existing data was preserved."
+  );
+}
