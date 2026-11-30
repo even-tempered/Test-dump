@@ -1,0 +1,23 @@
+
+function main(workbook: ExcelScript.Workbook) {
+  let report = "WORKBOOK STRUCTURE REPORT\n";
+
+  for (const sheet of workbook.getWorksheets()) {
+    const range = sheet.getUsedRange();
+
+    if (!range) {
+      report += `\nSheet: ${sheet.getName()} | Empty\n`;
+      continue;
+    }
+
+    report += `\nSheet: ${sheet.getName()}\n`;
+    report += `Rows: ${range.getRowCount()}\n`;
+    report += `Columns: ${range.getColumnCount()}\n`;
+    report += `Used range starts at row: ${range.getRowIndex() + 1}\n`;
+    report += `Tables: ${
+      sheet.getTables().map(t => t.getName()).join(", ") || "None"
+    }\n`;
+  }
+
+  console.log(report);
+}
